@@ -6,16 +6,23 @@ export interface LlmToolDefinition {
   parameters: Record<string, unknown>;
 }
 
+export interface LlmToolCall {
+  id: string;
+  name: string;
+  arguments: Record<string, unknown>;
+  thought_signature?: string;
+}
+
 export interface LlmMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
   content: string;
   tool_call_id?: string;
-  tool_calls?: Array<{ id: string; name: string; arguments: Record<string, unknown> }>;
+  tool_calls?: LlmToolCall[];
 }
 
 export interface LlmResponse {
   text: string;
-  tool_calls: Array<{ id: string; name: string; arguments: Record<string, unknown> }>;
+  tool_calls: LlmToolCall[];
   input_tokens: number;
   output_tokens: number;
   cost_usd: number;
@@ -187,7 +194,13 @@ async function callGemini(
       const parts: Array<Record<string, unknown>> = [];
       if (m.content) parts.push({ text: m.content });
       for (const tc of m.tool_calls ?? []) {
-        parts.push({ functionCall: { name: tc.name, args: tc.arguments } });
+        const part: Record<string, unknown> = {
+          functionCall: { name: tc.name, args: tc.arguments },
+        };
+        if (tc.thought_signature) {
+          part.thoughtSignature = tc.thought_signature;
+        }
+        parts.push(part);
       }
       contents.push({ role: 'model', parts });
     } else if (m.role === 'tool') {
@@ -233,7 +246,11 @@ async function callGemini(
   const data = (await res.json()) as {
     candidates?: Array<{
       content?: {
-        parts?: Array<{ text?: string; functionCall?: { name: string; args?: Record<string, unknown> } }>;
+        parts?: Array<{
+          text?: string;
+          thoughtSignature?: string;
+          functionCall?: { name: string; args?: Record<string, unknown> };
+        }>;
       };
     }>;
     usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
@@ -244,12 +261,13 @@ async function callGemini(
     .filter((p) => typeof p.text === 'string')
     .map((p) => p.text)
     .join('');
-  const tool_calls = parts
+  const tool_calls: LlmToolCall[] = parts
     .filter((p) => p.functionCall?.name)
     .map((p) => ({
       id: p.functionCall!.name,
       name: p.functionCall!.name,
       arguments: p.functionCall!.args ?? {},
+      ...(p.thoughtSignature ? { thought_signature: p.thoughtSignature } : {}),
     }));
 
   const input_tokens = data.usageMetadata?.promptTokenCount ?? 0;
@@ -276,9 +294,20 @@ function safeJsonParse(raw: string): Record<string, unknown> {
 }
 
 function stripUnsupportedGeminiSchemaFields(schema: Record<string, unknown>): Record<string, unknown> {
+  const DROP_KEYS = new Set([
+    '$schema',
+    'additionalProperties',
+    'default',
+    'exclusiveMinimum',
+    'exclusiveMaximum',
+    'minLength',
+    'maxLength',
+    'minimum',
+    'maximum',
+  ]);
   const clone: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(schema)) {
-    if (k === '$schema' || k === 'additionalProperties') continue;
+    if (DROP_KEYS.has(k)) continue;
     if (v && typeof v === 'object' && !Array.isArray(v)) {
       clone[k] = stripUnsupportedGeminiSchemaFields(v as Record<string, unknown>);
     } else {
