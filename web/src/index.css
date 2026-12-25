@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #faf7f2;
+  --surface: #ffffff;
+  --surface-muted: #f4eee5;
+  --border: #e8e0d4;
+  --text: #1e1915;
+  --text-muted: #6b5e51;
+  --accent: #e85a1b;
+  --accent-hover: #cf4b12;
+  --accent-soft: #fff1e9;
+  --safe: #15803d;
+  --safe-soft: #ecfdf3;
+  --shield: #0f766e;
+  --shield-soft: #f0fdfa;
+  --warn: #b45309;
+  --warn-soft: #fffbeb;
+  --danger: #b91c1c;
+  --danger-soft: #fef2f2;
+}
+
+@layer base {
+  body {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background-color: var(--bg);
+    color: var(--text);
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+  }
+
+  button, a, input, select, textarea {
+    outline-color: var(--accent);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Native subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #d7cdc0;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #bdb1a2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Simple markdown-ish inline bold/code styling inside chat bubbles */
+.genie-prose p + p {
+  margin-top: 0.45rem;
+}
+.genie-prose strong {
+  font-weight: 600;
+  color: var(--text);
+}
+.genie-prose code {
+  background: var(--surface-muted);
+  color: var(--shield);
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.3rem;
+  font-size: 0.8em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env
+data/twiggy.db
+data/twiggy.db-wal
+data/twiggy.db-shm
+.DS_Store
+*.log
