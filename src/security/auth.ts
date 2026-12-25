@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Request, Response, NextFunction } from 'express';
-import { CITY_COORDS, resolveCity } from '../config.js';
+import { CITY_COORDS, config, resolveCity } from '../config.js';
 import { normalizeAllergens, normalizeDiet, type DietType, type UserProfile } from '../types.js';
 
 export function hashPassword(password: string): string {
@@ -40,11 +40,33 @@ export function rowToUserProfile(row: Record<string, unknown>): UserProfile {
   };
 }
 
+function signPayload(payloadB64: string): string {
+  return crypto.createHmac('sha256', config.tokenSecret).update(payloadB64).digest('base64url');
+}
+
 export function issueToken(db: DatabaseSync, userId: string, label = 'session', ttlDays = 30): string {
-  const rawToken = `twg_${crypto.randomBytes(32).toString('base64url')}`;
-  const tokenHash = hashToken(rawToken);
+  const user = getUserById(db, userId);
   const now = new Date();
   const expires = new Date(now.getTime() + ttlDays * 86_400_000);
+
+  let rawToken: string;
+  if (user) {
+    // Self-contained HMAC-SHA256 signed token so serverless cold starts / separate Vercel instances
+    // never fail with 401 when verifying a token minted on another instance.
+    const payload = Buffer.from(
+      JSON.stringify({
+        v: 1,
+        jti: crypto.randomBytes(12).toString('base64url'),
+        exp: expires.getTime(),
+        user,
+      }),
+    ).toString('base64url');
+    rawToken = `twg_v1.${payload}.${signPayload(payload)}`;
+  } else {
+    rawToken = `twg_${crypto.randomBytes(32).toString('base64url')}`;
+  }
+
+  const tokenHash = hashToken(rawToken);
   db.prepare(`
     INSERT INTO auth_tokens (token_hash, user_id, label, expires_at, created_at)
     VALUES (?, ?, ?, ?, ?)
@@ -56,21 +78,74 @@ export function revokeToken(db: DatabaseSync, rawToken: string): void {
   db.prepare('DELETE FROM auth_tokens WHERE token_hash = ?').run(hashToken(rawToken));
 }
 
+function hydrateSignedTokenUser(db: DatabaseSync, rawToken: string): UserProfile | null {
+  if (!rawToken.startsWith('twg_v1.')) return null;
+  const parts = rawToken.split('.');
+  if (parts.length !== 3) return null;
+  const [, payloadB64, sigB64] = parts;
+  const expectedSig = signPayload(payloadB64);
+  const sigBuf = Buffer.from(sigB64);
+  const expBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return null;
+  }
+  let parsed: { exp?: number; user?: UserProfile };
+  try {
+    parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as {
+      exp?: number;
+      user?: UserProfile;
+    };
+  } catch {
+    return null;
+  }
+  if (!parsed.exp || parsed.exp < Date.now() || !parsed.user?.id) {
+    return null;
+  }
+  const existing = getUserById(db, parsed.user.id);
+  if (existing) return existing;
+
+  // Hydrate missing user record on fresh serverless instances so cart/orders/MCP share the exact profile
+  const u = parsed.user;
+  const fallbackEmail = u.email || `hydrated-${u.id.toLowerCase()}@twiggy.local`;
+  db.prepare(`
+    INSERT OR IGNORE INTO users (id, email, password_hash, name, address, city, lat, lng, diet, allergens_json, default_budget, is_eval, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+  `).run(
+    u.id,
+    fallbackEmail,
+    'scrypt:00:00',
+    u.name || 'Twiggy Diner',
+    u.address,
+    u.city,
+    u.lat,
+    u.lng,
+    normalizeDiet(u.diet),
+    JSON.stringify(normalizeAllergens(u.allergens)),
+    u.default_budget || 500,
+    u.created_at || new Date().toISOString(),
+  );
+  return getUserById(db, u.id);
+}
+
 export function getUserByToken(db: DatabaseSync, rawToken: string | null | undefined): UserProfile | null {
   if (!rawToken || !rawToken.trim()) return null;
-  const tokenHash = hashToken(rawToken.trim());
+  const clean = rawToken.trim();
+  const tokenHash = hashToken(clean);
   const row = db.prepare(`
     SELECT u.*, t.expires_at
     FROM auth_tokens t
     JOIN users u ON u.id = t.user_id
     WHERE t.token_hash = ?
   `).get(tokenHash) as Record<string, unknown> | undefined;
-  if (!row) return null;
-  if (new Date(String(row.expires_at)).getTime() < Date.now()) {
-    db.prepare('DELETE FROM auth_tokens WHERE token_hash = ?').run(tokenHash);
-    return null;
+  if (row) {
+    if (new Date(String(row.expires_at)).getTime() < Date.now()) {
+      db.prepare('DELETE FROM auth_tokens WHERE token_hash = ?').run(tokenHash);
+      return null;
+    }
+    return rowToUserProfile(row);
   }
-  return rowToUserProfile(row);
+  // Fallback: verify stateless HMAC-SHA256 signed token across serverless instances
+  return hydrateSignedTokenUser(db, clean);
 }
 
 export function getUserById(db: DatabaseSync, userId: string): UserProfile | null {

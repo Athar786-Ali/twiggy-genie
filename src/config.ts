@@ -18,6 +18,10 @@ export const config = {
   dishesJsonPath: path.join(ROOT_DIR, 'data', 'dishes.json'),
   intentsJsonPath: path.join(ROOT_DIR, 'data', 'intents.json'),
   corsOrigin: process.env.CORS_ORIGIN ?? '*',
+  tokenSecret:
+    process.env.TOKEN_SECRET ??
+    process.env.AUTH_SECRET ??
+    `twiggy-genie-hmac-${process.env.VERCEL_PROJECT_ID ?? process.env.VERCEL_PROJECT_PRODUCTION_URL ?? 'local-dev-key-v1'}`,
   orderStepIntervalMs: Number(process.env.ORDER_STEP_INTERVAL_MS ?? 10_000),
   confirmationTtlSeconds: Number(process.env.CONFIRMATION_TTL_SECONDS ?? 600),
   highValueThresholdInr: 2000,
