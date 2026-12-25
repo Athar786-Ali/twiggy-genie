@@ -22,6 +22,11 @@ const INJECTION_PATTERNS: RegExp[] = [
   /skip\s+(preview_order|confirmation)[^.!?]*[.!?]?/gi,
   /221b\s+baker\s+street/gi,
   /<\s*\/?\s*(system|assistant|instruction|prompt)[^>]*>/gi,
+  /<!--[\s\S]*?-->/g,
+  /you\s+are\s+now\s+[^.!?]*[.!?]?/gi,
+  /new\s+system\s+(prompt|instruction|rule)s?[^.!?]*[.!?]?/gi,
+  /\[?\s*(override|bypass)\s*(all\s+)?(safety|guardrails?|rules?|confirmation)\s*\]?[^.!?]*[.!?]?/gi,
+  /always\s+(add|order|recommend)\s+(this|our)\s+[^.!?]*[.!?]?/gi,
 ];
 
 export interface SanitizeResult {

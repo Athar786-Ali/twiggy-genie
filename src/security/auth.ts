@@ -75,7 +75,12 @@ export function issueToken(db: DatabaseSync, userId: string, label = 'session', 
 }
 
 export function revokeToken(db: DatabaseSync, rawToken: string): void {
-  db.prepare('DELETE FROM auth_tokens WHERE token_hash = ?').run(hashToken(rawToken));
+  const tokenHash = hashToken(rawToken.trim());
+  db.prepare('DELETE FROM auth_tokens WHERE token_hash = ?').run(tokenHash);
+  db.prepare('INSERT OR REPLACE INTO revoked_tokens (token_hash, revoked_at) VALUES (?, ?)').run(
+    tokenHash,
+    new Date().toISOString(),
+  );
 }
 
 function hydrateSignedTokenUser(db: DatabaseSync, rawToken: string): UserProfile | null {
@@ -131,6 +136,8 @@ export function getUserByToken(db: DatabaseSync, rawToken: string | null | undef
   if (!rawToken || !rawToken.trim()) return null;
   const clean = rawToken.trim();
   const tokenHash = hashToken(clean);
+  const revoked = db.prepare('SELECT 1 FROM revoked_tokens WHERE token_hash = ?').get(tokenHash);
+  if (revoked) return null;
   const row = db.prepare(`
     SELECT u.*, t.expires_at
     FROM auth_tokens t

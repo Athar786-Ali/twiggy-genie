@@ -50,8 +50,8 @@ export const CITY_COORDS: Record<string, { lat: number; lng: number; defaultAddr
   Pune: { lat: 18.5204, lng: 73.8567, defaultAddress: '31 Koregaon Park, Lane 7, Pune 411001' },
 };
 
-export function resolveCity(input?: string | null): string {
-  if (!input) return 'Bengaluru';
+export function resolveCityAlias(input?: string | null): string | null {
+  if (!input) return null;
   const normalized = input.trim().toLowerCase();
   const match = Object.keys(CITY_COORDS).find((c) => c.toLowerCase() === normalized);
   if (match) return match;
@@ -61,5 +61,9 @@ export function resolveCity(input?: string | null): string {
   if (normalized === 'hyd') return 'Hyderabad';
   if (normalized === 'madras' || normalized === 'maa') return 'Chennai';
   if (normalized === 'pnq') return 'Pune';
-  return 'Bengaluru';
+  return null;
+}
+
+export function resolveCity(input?: string | null): string {
+  return resolveCityAlias(input) ?? 'Bengaluru';
 }

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { DatabaseSync } from 'node:sqlite';
-import { config } from '../config.js';
+import { config, resolveCityAlias } from '../config.js';
 import {
   CANCELLABLE_STATUSES,
   ORDER_LIFECYCLE,
@@ -99,7 +99,7 @@ export function searchRestaurants(
 
   if (input.city) {
     conditions.push('LOWER(city) = LOWER(?)');
-    params.push(input.city.trim());
+    params.push(resolveCityAlias(input.city) ?? input.city.trim());
   }
   if (input.cuisine) {
     conditions.push('LOWER(cuisine) LIKE LOWER(?)');

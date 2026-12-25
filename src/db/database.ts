@@ -57,6 +57,11 @@ export function migrate(db: DatabaseSync): void {
     );
     CREATE INDEX IF NOT EXISTS idx_auth_tokens_user ON auth_tokens(user_id);
 
+    CREATE TABLE IF NOT EXISTS revoked_tokens (
+      token_hash TEXT PRIMARY KEY,
+      revoked_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS restaurants (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
