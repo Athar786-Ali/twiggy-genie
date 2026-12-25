@@ -882,11 +882,44 @@ export function getOrderRecord(db: DatabaseSync, orderId: string): OrderRecord |
   return row ? rowToOrderRecord(row) : null;
 }
 
+function syncElapsedOrderStatus(db: DatabaseSync, order: OrderRecord): OrderRecord {
+  if (config.orderStepIntervalMs <= 0) return order;
+  const idx = ORDER_LIFECYCLE.indexOf(order.status);
+  if (idx === -1 || idx >= ORDER_LIFECYCLE.length - 1) return order;
+
+  const elapsedMs = Date.now() - new Date(order.created_at).getTime();
+  const targetIdx = Math.min(
+    ORDER_LIFECYCLE.length - 1,
+    Math.floor(Math.max(0, elapsedMs) / config.orderStepIntervalMs),
+  );
+  if (targetIdx <= idx) return order;
+
+  const nextHistory: StatusHistoryEntry[] = [...order.status_history];
+  const createdMs = new Date(order.created_at).getTime();
+  for (let s = idx + 1; s <= targetIdx; s++) {
+    const st = ORDER_LIFECYCLE[s];
+    const at = new Date(Math.min(Date.now(), createdMs + s * config.orderStepIntervalMs)).toISOString();
+    nextHistory.push({ status: st, at, note: STATUS_NOTES[st] });
+  }
+  const finalStatus = ORDER_LIFECYCLE[targetIdx];
+  const updatedAt = nextHistory[nextHistory.length - 1].at;
+
+  db.prepare(`
+    UPDATE orders
+    SET status = ?, status_history_json = ?, updated_at = ?
+    WHERE id = ?
+  `).run(finalStatus, JSON.stringify(nextHistory), updatedAt, order.id);
+
+  const updated = getOrderRecord(db, order.id)!;
+  orderEvents.emit('update', updated);
+  return updated;
+}
+
 export function listUserOrders(db: DatabaseSync, user: UserProfile): OrderRecord[] {
   const rows = db
     .prepare('SELECT * FROM orders WHERE user_id = ? ORDER BY created_at DESC LIMIT 50')
     .all(user.id) as Array<Record<string, unknown>>;
-  return rows.map(rowToOrderRecord);
+  return rows.map((r) => syncElapsedOrderStatus(db, rowToOrderRecord(r)));
 }
 
 export function trackOrder(db: DatabaseSync, user: UserProfile, orderId: string): OrderRecord {
@@ -897,7 +930,7 @@ export function trackOrder(db: DatabaseSync, user: UserProfile, orderId: string)
   if (order.user_id !== user.id) {
     throw new CommerceError('FORBIDDEN', 'You do not have permission to view this order.', 403);
   }
-  return order;
+  return syncElapsedOrderStatus(db, order);
 }
 
 export function cancelOrder(

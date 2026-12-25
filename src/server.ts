@@ -78,7 +78,8 @@ export function createApp(options?: { dbPath?: string; startSimulator?: boolean 
   return { app, db };
 }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename);
+const isVercel = Boolean(process.env.VERCEL);
+const isMain = !isVercel && process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename);
 if (isMain) {
   const { app } = createApp();
   const server = app.listen(config.port, () => {

@@ -11,7 +11,9 @@ export const config = {
   nodeEnv: process.env.NODE_ENV ?? 'development',
   dbPath: process.env.DB_PATH
     ? path.resolve(process.env.DB_PATH)
-    : path.join(ROOT_DIR, 'data', 'twiggy.db'),
+    : process.env.VERCEL
+      ? '/tmp/twiggy.db'
+      : path.join(ROOT_DIR, 'data', 'twiggy.db'),
   restaurantsJsonPath: path.join(ROOT_DIR, 'data', 'restaurants.json'),
   dishesJsonPath: path.join(ROOT_DIR, 'data', 'dishes.json'),
   intentsJsonPath: path.join(ROOT_DIR, 'data', 'intents.json'),
