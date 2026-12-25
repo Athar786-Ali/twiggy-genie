@@ -11,11 +11,12 @@
 [![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP-0F766E?style=flat-square)](https://modelcontextprotocol.io/)
 [![React](https://img.shields.io/badge/React-19%20%2B%20Tailwind%20v4-E85A1B?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
 [![SQLite](https://img.shields.io/badge/DB-node%3Asqlite%20WAL-1E1915?style=flat-square&logo=sqlite&logoColor=white)](https://nodejs.org/api/sqlite.html)
-[![Tests](https://img.shields.io/badge/Tests-6%2F6%20passing-15803D?style=flat-square)](#verification--test-suite)
+[![Tests](https://img.shields.io/badge/Tests-15%2F15%20passing-15803D?style=flat-square)](#verification--test-suite)
 [![Eval](https://img.shields.io/badge/M6%20Eval-40%2F40%20(0%20violations)-15803D?style=flat-square)](#m6-evaluation-results)
+[![Live](https://img.shields.io/badge/Live-Vercel%20Production-E85A1B?style=flat-square&logo=vercel&logoColor=white)](https://twiggy-genie-three-omega.vercel.app)
 [![Docker](https://img.shields.io/badge/Deploy-Docker%20%2F%20Render-2496ED?style=flat-square&logo=docker&logoColor=white)](./Dockerfile)
 
-**[Quick Start](#quick-start)** · **[Architecture](#architecture)** · **[MCP Contract](#required-evaluator-contract)** · **[Security & Guardrails](#security--code-level-guardrails)** · **[M6 Evals](#m6-evaluation-results)** · **[Walkthrough Q&A](#20-minute-walkthrough-notes)**
+**[Live App](https://twiggy-genie-three-omega.vercel.app)** · **[Quick Start](#quick-start)** · **[Architecture](#architecture)** · **[MCP Contract](#required-evaluator-contract)** · **[Security & Guardrails](#security--code-level-guardrails)** · **[M6 Evals](#m6-evaluation-results)** · **[AI Usage Log](#ai-usage-log)**
 
 </div>
 
@@ -465,7 +466,7 @@ Intents **#1** (`spicy under 300 in 30 min`), **#15/#29** (`chicken biryani` in 
 
 ## Verification & Test Suite
 
-Run `npm test` (`tests/api-and-mcp.test.ts` — **6 / 6 passing**, ~875 ms):
+Run `npm test` (`tests/api-and-mcp.test.ts` + `tests/hidden-traps.test.ts` — **15 / 15 passing**, ~2.36 s):
 
 | Test | Verifies |
 | --- | --- |
@@ -590,6 +591,23 @@ twiggy-genie/
 ├── eval-results.json            # Full 40-intent evaluation output
 └── README.md
 ```
+
+---
+
+## AI Usage Log
+
+Per Round 2 rules, this project transparently logs how AI tooling was used during development:
+
+- **AI Coding Assistant:** Used Antigravity (Gemini) for rapid scaffolding of Express 5 routes, official `@modelcontextprotocol/sdk` server wiring, React 19 + Tailwind v4 UI components, integration tests (`15/15`), and documentation drafts.
+- **Human Decisions & Verification:**
+  - Verified unmodified dataset IDs (`R001`–`R120`, `D0001`–`D3000`), audited all **8 prompt-injected descriptions** and verified 0 allergen/veg-label mismatches across 3,000 dishes.
+  - Caught and fixed **4 real bugs** during testing & deployment:
+    1. Express `router.use(auth)` middleware leaking onto public group-order routes (`POST /api/group/:code/items`).
+    2. `eval` soy-allergy Chinese failure (`35/40` → `36/40` → `40/40`, `0` violations) after discovering 0 soy-free veg Chinese dishes exist in the dataset.
+    3. Cross-instance Vercel serverless `401` between `/api/eval/token` and `/mcp` (fixed with HMAC-SHA256 signed `twg_v1.*` tokens + `revoked_tokens` table).
+    4. Gemini 2.5/3.x `thoughtSignature` preservation and JSON Schema field stripping required for multi-turn live tool calling.
+  - Verified live production endpoints on `https://twiggy-genie-three-omega.vercel.app` (SPA `200`, `/health`, `/api/eval/token`, `/mcp` all 8 tools + all 8 injections + closed/diet/high-value/address-hijack/replay/logout checks, and live `gemini-2.5-flash` `/api/chat`).
+- **Live Runtime LLM:** `gemini-2.5-flash` (configured via encrypted Vercel Production secret `GEMINI_API_KEY`; zero secrets committed to Git).
 
 ---
 

@@ -62,3 +62,14 @@ Therefore `order_confirmations` is enforced in SQLite inside an atomic `BEGIN IM
 - `orders`: immutable item snapshot, pinned address, lifecycle status + JSON history array.
 - `conversations` & `messages`: multi-turn chat history, pending confirmation state, tool-call trace JSON, latency/cost metadata.
 - `group_orders` & `group_order_items`: shareable group ordering rooms.
+- `revoked_tokens`: SHA-256 digests of logged-out tokens so even self-contained signed `twg_v1.*` tokens are immediately rejected after logout.
+
+## Trade-offs & Production Notes
+
+| Decision | Benefit | Trade-off & Mitigation |
+| --- | --- | --- |
+| **Built-in `node:sqlite` (WAL) instead of Postgres** | Zero external DB setup, fast local run & CI, single-binary deploy, zero native C++ addons. | On Vercel serverless, `/tmp/twiggy.db` is ephemeral per instance. Mitigated via auto-seed on cold start, elapsed-time order progression, and self-contained HMAC-SHA256 tokens (`twg_v1.*`). For strict multi-region persistence, deploy the included `Dockerfile` + `render.yaml` with a persistent disk or swap the DB repository to Neon/Postgres. |
+| **Stateless Streamable HTTP MCP (`sessionIdGenerator: undefined`)** | Works reliably across Claude Desktop, Cursor, MCP Inspector, curl, and serverless cold starts with zero stale session errors. | No server-initiated unsolicited MCP notifications over `/mcp`; live order updates are delivered via dedicated SSE (`/api/orders/:id/stream`) in the web app. |
+| **Self-contained HMAC-SHA256 tokens + `revoked_tokens` DB table** | Tokens minted on `/api/eval/token` work across separate serverless invocations without `401` errors while still supporting immediate logout revocation. | In a multi-instance serverless cluster, logout revocation is per-instance unless backed by a shared Redis/Postgres store. |
+| **Defense-in-depth sanitizer + capability restriction** | Regex sanitizer strips known prompt-injection payloads cleanly (8/8 dataset attacks neutralized) while keeping `description` readable. | Novel phrasing can bypass regexes — mitigated by hard capability restrictions (`place_order` has no `delivery_address` override and mandates a server-minted `confirmation_id`). |
+| **Dual agent engine (`gemini-2.5-flash` + deterministic local fallback)** | Live multi-turn Gemini tool calling in production, plus reproducible `$0` zero-key local runs for CI and offline demos. | Eval numbers in `eval-results.json` explicitly disclose the active provider/model so metrics stay honest. |
